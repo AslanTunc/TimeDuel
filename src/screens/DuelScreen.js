@@ -2,23 +2,49 @@ import React, { useState, useRef } from 'react';
 import { StyleSheet, Text, View, TouchableOpacity, SafeAreaView, TextInput, Keyboard } from 'react-native';
 import ViewShot from 'react-native-view-shot';
 import * as Sharing from 'expo-sharing';
+import { Ionicons } from '@expo/vector-icons';
+
+// Fun, predefined penalties for the dice roll
+const RANDOM_PENALTIES = [
+  "Buy 2 Iced Lattes",
+  "Pay for the Dinner",
+  "Wash the Dishes",
+  "Do 20 Push-ups",
+  "Post an Ugly Selfie",
+  "Buy the Next Snacks",
+  "Clean the Room"
+];
 
 export default function DuelScreen() {
-  const [gameState, setGameState] = useState('IDLE'); 
+  const [gameState, setGameState] = useState('IDLE'); // IDLE, RUNNING, FINISHED
   const [elapsedTime, setElapsedTime] = useState(0);
-  const [finalTime, setFinalTime] = useState(0); // Store the exact stop time for the receipt
+  const [finalTime, setFinalTime] = useState(0);
   const [resultMessage, setResultMessage] = useState('');
   
   const [targetInputValue, setTargetInputValue] = useState('10'); 
+  const [penaltyText, setPenaltyText] = useState(''); // State for the penalty
+  
   const targetTime = parseFloat(targetInputValue) || 10.00; 
   const tolerance = 0.30;   
 
   const startTimeRef = useRef(null);
   const intervalRef = useRef(null);
-  const viewShotRef = useRef(); // Reference to capture the receipt image
+  const viewShotRef = useRef(); 
+
+  // Function to pick a random penalty
+  const rollDiceForPenalty = () => {
+    const randomIndex = Math.floor(Math.random() * RANDOM_PENALTIES.length);
+    setPenaltyText(RANDOM_PENALTIES[randomIndex]);
+  };
 
   const startGame = () => {
     Keyboard.dismiss(); 
+    // Basic validation to ensure a penalty is entered
+    if (penaltyText.trim() === '') {
+      alert("Please enter a penalty or roll the dice!");
+      return;
+    }
+
     setGameState('RUNNING');
     setElapsedTime(0);
     setResultMessage('');
@@ -61,7 +87,6 @@ export default function DuelScreen() {
     return timeInSeconds.toFixed(2); 
   };
 
-  // Function to take a screenshot of the receipt and open share menu
   const shareReceipt = async () => {
     try {
       const uri = await viewShotRef.current.capture();
@@ -77,35 +102,66 @@ export default function DuelScreen() {
     }
   };
 
+  const resetGame = () => {
+    setGameState('IDLE');
+    setElapsedTime(0);
+    setPenaltyText('');
+  };
+
   return (
     <SafeAreaView style={styles.container}>
       
+      {/* SETUP PHASE: Hidden when game is finished */}
       {gameState !== 'FINISHED' && (
-        <View style={styles.headerContainer}>
-          <Text style={styles.headerLabel}>TARGET (SEC):</Text>
-          {gameState === 'IDLE' ? (
-            <TextInput
-              style={styles.timeInput}
-              keyboardType="numeric"
-              value={targetInputValue}
-              onChangeText={setTargetInputValue}
-              maxLength={4}
-              returnKeyType="done"
-            />
-          ) : (
-            <Text style={styles.activeTargetText}>{targetTime.toFixed(2)}</Text>
-          )}
+        <View style={styles.setupContainer}>
+          <View style={styles.inputGroup}>
+            <Text style={styles.headerLabel}>TARGET (SEC):</Text>
+            {gameState === 'IDLE' ? (
+              <TextInput
+                style={styles.timeInput}
+                keyboardType="numeric"
+                value={targetInputValue}
+                onChangeText={setTargetInputValue}
+                maxLength={4}
+                returnKeyType="done"
+              />
+            ) : (
+              <Text style={styles.activeTargetText}>{targetTime.toFixed(2)}</Text>
+            )}
+          </View>
+
+          {/* New Penalty Input Section */}
+          <View style={styles.inputGroup}>
+            <Text style={styles.headerLabel}>PENALTY:</Text>
+            {gameState === 'IDLE' ? (
+              <View style={styles.penaltyInputRow}>
+                <TextInput
+                  style={styles.penaltyInput}
+                  placeholder="Enter Penalty..."
+                  placeholderTextColor="#666"
+                  value={penaltyText}
+                  onChangeText={setPenaltyText}
+                  returnKeyType="done"
+                />
+                <TouchableOpacity style={styles.diceButton} onPress={rollDiceForPenalty}>
+                  <Ionicons name="dice" size={28} color="#FFF" />
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <Text style={styles.activePenaltyText}>{penaltyText.toUpperCase()}</Text>
+            )}
+          </View>
         </View>
       )}
 
-      {/* Render Timer only when running or idle */}
+      {/* TIMER SECTION */}
       {gameState !== 'FINISHED' && (
         <View style={styles.timerContainer}>
           <Text style={styles.timerText}>{formatTime(elapsedTime)}</Text>
         </View>
       )}
 
-      {/* Render The Viral Receipt when game is finished */}
+      {/* RECEIPT SECTION (Only shows when finished) */}
       {gameState === 'FINISHED' && (
         <View style={styles.receiptWrapper}>
           <ViewShot ref={viewShotRef} options={{ format: "jpg", quality: 0.9 }}>
@@ -129,6 +185,13 @@ export default function DuelScreen() {
               </View>
 
               <Text style={styles.receiptDivider}>--------------------------------</Text>
+              
+              {/* PENALTY ROW ON RECEIPT */}
+              <View style={styles.receiptPenaltyBox}>
+                <Text style={styles.receiptPenaltyLabel}>FEE / PENALTY:</Text>
+                <Text style={styles.receiptPenaltyValue}>{penaltyText.toUpperCase()}</Text>
+              </View>
+
               <Text style={styles.receiptTotal}>DIAGNOSIS:</Text>
               <Text style={styles.receiptMessage}>{resultMessage}</Text>
               
@@ -139,21 +202,23 @@ export default function DuelScreen() {
           </ViewShot>
 
           <TouchableOpacity style={styles.shareButton} onPress={shareReceipt}>
-            <Text style={styles.buttonText}>SHARE TO INSTA / WHATSAPP</Text>
+            <Text style={styles.shareText}>SHARE RECEIPT</Text>
           </TouchableOpacity>
         </View>
       )}
 
-      {/* Action Buttons */}
+      {/* ACTION BUTTONS */}
       {gameState === 'RUNNING' ? (
         <TouchableOpacity style={styles.stopButton} onPress={stopGame}>
           <Text style={styles.buttonText}>STOP!</Text>
         </TouchableOpacity>
+      ) : gameState === 'FINISHED' ? (
+        <TouchableOpacity style={styles.startButton} onPress={resetGame}>
+          <Text style={styles.buttonText}>PLAY AGAIN</Text>
+        </TouchableOpacity>
       ) : (
         <TouchableOpacity style={styles.startButton} onPress={startGame}>
-          <Text style={styles.buttonText}>
-            {gameState === 'IDLE' ? 'START DUEL' : 'PLAY AGAIN'}
-          </Text>
+          <Text style={styles.buttonText}>START DUEL</Text>
         </TouchableOpacity>
       )}
     </SafeAreaView>
@@ -167,22 +232,28 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  headerContainer: {
+  setupContainer: {
+    width: '90%',
     alignItems: 'center',
-    marginBottom: 40,
+    marginBottom: 20,
     marginTop: 20,
+  },
+  inputGroup: {
+    alignItems: 'center',
+    marginBottom: 25,
+    width: '100%',
   },
   headerLabel: {
     color: '#A6A6A6',
-    fontSize: 16,
+    fontSize: 14,
     fontWeight: 'bold',
     letterSpacing: 2,
-    marginBottom: 5,
+    marginBottom: 8,
   },
   timeInput: {
     backgroundColor: '#2C2C30',
     color: '#00C853',
-    fontSize: 40,
+    fontSize: 36,
     fontWeight: 'bold',
     textAlign: 'center',
     borderRadius: 10,
@@ -192,8 +263,36 @@ const styles = StyleSheet.create({
   },
   activeTargetText: {
     color: '#00C853',
-    fontSize: 40,
+    fontSize: 36,
     fontWeight: 'bold',
+  },
+  penaltyInputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    width: '80%',
+  },
+  penaltyInput: {
+    flex: 1,
+    backgroundColor: '#2C2C30',
+    color: '#FFF',
+    fontSize: 16,
+    fontWeight: 'bold',
+    textAlign: 'center',
+    borderRadius: 10,
+    paddingVertical: 12,
+    paddingHorizontal: 15,
+    marginRight: 10,
+  },
+  diceButton: {
+    backgroundColor: '#8E44AD',
+    padding: 10,
+    borderRadius: 10,
+  },
+  activePenaltyText: {
+    color: '#FF416C',
+    fontSize: 20,
+    fontWeight: 'bold',
+    textAlign: 'center',
   },
   timerContainer: {
     marginBottom: 60,
@@ -209,7 +308,7 @@ const styles = StyleSheet.create({
     paddingVertical: 20,
     paddingHorizontal: 60,
     borderRadius: 30,
-    marginTop: 20,
+    marginTop: 10,
   },
   stopButton: {
     backgroundColor: '#C0392B',
@@ -218,15 +317,22 @@ const styles = StyleSheet.create({
     borderRadius: 50,
   },
   shareButton: {
-    backgroundColor: '#833AB4', // Instagram purple-ish tone
+    backgroundColor: '#833AB4', 
     paddingVertical: 15,
     paddingHorizontal: 40,
     borderRadius: 10,
     marginBottom: 30,
   },
+  shareText: {
+    color: '#FFFFFF',
+    fontSize: 18,
+    fontWeight: '900',
+    letterSpacing: 1,
+    textAlign: 'center',
+  },
   buttonText: {
     color: '#FFFFFF',
-    fontSize: 20,
+    fontSize: 22,
     fontWeight: '900',
     letterSpacing: 1,
     textAlign: 'center',
@@ -236,11 +342,12 @@ const styles = StyleSheet.create({
   receiptWrapper: {
     alignItems: 'center',
     width: '100%',
+    marginTop: 10,
   },
   receiptContainer: {
-    backgroundColor: '#FDF8E2', // Dirty paper color
+    backgroundColor: '#FDF8E2', 
     padding: 20,
-    width: 300,
+    width: 320,
     marginBottom: 20,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
@@ -275,12 +382,33 @@ const styles = StyleSheet.create({
     color: '#000',
     fontWeight: 'bold',
   },
+  receiptPenaltyBox: {
+    backgroundColor: '#EAE1C5',
+    padding: 10,
+    borderRadius: 5,
+    marginVertical: 10,
+    alignItems: 'center',
+  },
+  receiptPenaltyLabel: {
+    fontFamily: 'monospace',
+    fontSize: 12,
+    color: '#555',
+    marginBottom: 2,
+  },
+  receiptPenaltyValue: {
+    fontFamily: 'monospace',
+    fontSize: 16,
+    color: '#D50000',
+    fontWeight: '900',
+    textAlign: 'center',
+  },
   receiptTotal: {
     fontFamily: 'monospace',
     fontSize: 18,
     fontWeight: '900',
     color: '#000',
     textAlign: 'center',
+    marginTop: 10,
     marginBottom: 5,
   },
   receiptMessage: {
@@ -296,7 +424,7 @@ const styles = StyleSheet.create({
     padding: 10,
     transform: [{ rotate: '-15deg' }],
     alignSelf: 'center',
-    marginTop: 10,
+    marginTop: 5,
   },
   stampText: {
     color: '#D50000',
